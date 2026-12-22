@@ -1,0 +1,65 @@
+# DeepSeek-V4.1-Flash-1214 on two DGX Sparks (TP2) — Flare runtime, prebuilt signed core.
+#
+# Core: allenc87's TrellisMX 2.35 bpw "v5" QAD export (LIL weights), GB10 TP2, flare >= v0.7.5.
+# Runtime flags mirror the model card's "Multi-Host Orbit" quick start 1:1.
+# Requires sparkrun >= 0.4.4 (develop-next as of 2026-12-21) plus the Flare plugin:
+#   sparkrun plugins add https://github.com/spark-arena/sparkrun-flare --enable
+# First use needs publisher consent; unattended runs pass both overrides:
+#   -o dangerously_approve_key=915c4b6d80a652f9c2a4659972fc6c7169d03babf3d0a30a6a280764583ef96b
+#   -o dangerously_accept_publisher=allenc87
+# The fingerprint is SHA-256 of the Ed25519 key in the repo's publisher.json and matches the card.
+# Research: docs/research/deepseek-v41-flash-1214-on-1-or-2-sparks.md (option A).
+recipe_version: "2"
+min_sparkrun_version: "0.4.4"
+runtime: flare
+model: allenc87/DeepSeek-V4.1-Flash-1214-TrellisMX-2.35bpw-FLARE-GB10
+model_revision: 44d5f0b9643f47d48ec926b7c986d8cf27098f5e
+min_nodes: 2
+max_nodes: 2
+
+flare:
+  # Pin the engine. Unpinned, the plugin follows the latest published serving image.
+  # On 2026-12-22 upstream published one that the plugin at 35224089 rejects
+  # ("incompatible with this plugin's engine contract"). The plugin then fell back to
+  # building Hyperflare main from source, and that build failed. 6d336de is the
+  # engine this core was first launched with. With these two values the image tag
+  # is sparkrun-flare:git-0ed8bb7f3c51caa65a2c5e4f-arm64, the image already cached.
+  build:
+    git_revision: 6d336de60246c0ec262083c249ea340d1891505b
+    platform: linux/arm64
+  download:
+    publisher_namespace: allenc87
+    publisher_fingerprint: 915c4b6d80a652f9c2a4659972fc6c7169d03babf3d0a30a6a280764583ef96b
+    # 183.89 GiB per rank, disjoint (Engram is row-sharded), so 367.8 GiB total through
+    # the uplink. At our ~40 Mbit/s that is ~23 h; default is 4 h. Partial blobs resume.
+    timeout: 172800
+
+metadata:
+  base_model: deepseek-ai/DeepSeek-V4.1-Flash-1214
+  base_model_revision: 8108c1f477ea07125394e8be834696f6f9b13cfe
+  max_model_len: 1048576
+  # Card: 90.93 GiB fixed GPU per rank x TP2 (sparkrun reads this as GiB).
+  model_vram: 181.86
+  description: "DeepSeek V4.1 Flash 1214 on two DGX Sparks: TrellisMX 2.35 bpw QAD Flare core, 16 concurrent requests, 1M context, vision and adaptive DSpark."
+  native_apis: [chat_completions, responses, messages]
+
+defaults:
+  tensor_parallel: 2
+  served_model_name: deepseek-v4.1-flash-1214
+  port: 8000
+  max_num_seqs: 16
+  memory_limit: "-6GiB"
+  scheduler_policy: balanced
+  mtp_draft_tokens: 5
+  mtp_adaptive_verification: true
+  # The card's quick start also passes mtp_adaptive_verification_alpha: 1.0. That flag
+  # (added upstream 2026-10-22) is gone from the pinned engine 6d336de, so flare run
+  # exits with "unexpected argument --mtp-adaptive-verification-alpha".
+  embedding_table_storage: disk
+  embedding_table_workers: 1
+  embedding_table_cache_size: 2GiB
+  embedding_table_resident_scales: true
+
+readiness:
+  port_timeout_s: 2400
+  health_timeout_s: 2400
